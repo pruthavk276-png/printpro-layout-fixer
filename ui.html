@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PrintPro PDF Fixer</title>
+
+  <style>
+    /* Colors are stored in variables so light and dark mode are easy to change. */
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --text: #1f2430;
+      --muted: #5f6675;
+      --border: #d5d9e0;
+      --accent: #2f5bea;
+      --accent-text: #ffffff;
+      --good: #1d7a46;
+      --bad: #b3261e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14161b;
+        --card: #1d2027;
+        --text: #eceef2;
+        --muted: #a0a7b5;
+        --border: #343945;
+        --accent: #6f8dff;
+        --accent-text: #10131a;
+        --good: #5fd08b;
+        --bad: #ff8a80;
+      }
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 420px;
+      margin: 16px;
+      padding: 28px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    h1 { margin: 0 0 20px; font-size: 1.4rem; }
+    h2 { margin: 22px 0 8px; font-size: 1rem; }
+
+    input[type="file"] { width: 100%; }
+
+    label.option {
+      display: block;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--accent-text);
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    #message { margin-top: 18px; color: var(--muted); }
+    #message.success { color: var(--good); font-weight: 600; }
+    #message.error { color: var(--bad); }
+
+    /* The download button stays hidden until the PDF is ready. */
+    #downloadBtn { display: none; margin-top: 12px; }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <h1>PrintPro PDF Fixer</h1>
+
+    <form id="pdfForm">
+      <label for="pdfFile"><strong>Choose a PDF</strong></label>
+      <input type="file" id="pdfFile" accept=".pdf" required>
+
+      <h2>Do you want to fix it?</h2>
+      <label class="option">
+        <input type="radio" name="fixChoice" value="auto" checked>
+        Yes — Auto-Fix
+      </label>
+      <label class="option">
+        <input type="radio" name="fixChoice" value="fixed">
+        Yes — Fixed Layout
+      </label>
+      <label class="option">
+        <input type="radio" name="fixChoice" value="no">
+        No — Do not fix
+      </label>
+
+      <button type="submit" id="submitBtn">Submit</button>
+    </form>
+
+    <p id="message"></p>
+    <button type="button" id="downloadBtn">Download Fixed PDF</button>
+  </div>
+
+  <script>
+    // Grab the page elements we need.
+    const form = document.getElementById("pdfForm");
+    const fileInput = document.getElementById("pdfFile");
+    const submitBtn = document.getElementById("submitBtn");
+    const message = document.getElementById("message");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    // Show a message. type can be "", "success" or "error" (changes the color).
+    function showMessage(text, type) {
+      message.textContent = text;
+      message.className = type || "";
+    }
+
+    // Runs when the user clicks Submit.
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();               // stop the page from reloading
+
+      // Reset anything left over from a previous try.
+      downloadBtn.style.display = "none";
+      showMessage("", "");
+
+      const file = fileInput.files[0];
+      if (!file) {
+        showMessage("Please choose a PDF file first.", "error");
+        return;
+      }
+
+      // Which option did the user pick? ("auto", "fixed" or "no")
+      const choice = document.querySelector('input[name="fixChoice"]:checked').value;
+
+      // "No" means we do not contact the server at all.
+      if (choice === "no") {
+        showMessage("No changes were made. Your PDF was left as it is.", "");
+        return;
+      }
+
+      // Build the form data the server expects.
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("mode", choice);
+      formData.append("analyze_only", "false");
+
+      submitBtn.disabled = true;
+      showMessage("Processing your PDF...", "");
+
+      try {
+        const response = await fetch("/process-pdf", { method: "POST", body: formData });
+        const data = await response.json();
+
+        if (!response.ok) {
+          // FastAPI sends error text in "detail".
+          throw new Error(data.detail || "Something went wrong.");
+        }
+
+        showMessage("Done! Your PDF is fixed.", "success");
+
+        // Reveal the download button and point it at the fixed file.
+        downloadBtn.onclick = function () {
+          window.location.href = data.download_url;
+        };
+        downloadBtn.style.display = "block";
+      } catch (error) {
+        showMessage("Error: " + error.message, "error");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
