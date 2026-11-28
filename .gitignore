@@ -1,4 +1,5 @@
-venv/
-__pycache__/
-*.pyc
-outputs/
+*
+!ui.html
+!layout_engine.py
+!main.py
+!.gitignore
